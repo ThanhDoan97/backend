@@ -1,0 +1,71 @@
+# =============================================================================
+# Hạ tầng dev cho WebShop backend. Chạy: docker compose up -d
+# API/Worker chạy ngoài docker (dotnet run) và trỏ vào các port map dưới đây —
+# khớp với appsettings.Development.json.
+# =============================================================================
+
+services:
+  # SQL Server — database chính (DefaultConnection)
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: webshop-sqlserver
+    environment:
+      SA_PASSWORD: "YourStrong!Passw0rd"
+      ACCEPT_EULA: "Y"
+    ports:
+      - "1433:1433"
+    volumes:
+      - mssql_data:/var/opt/mssql
+
+  # Redis — cache (ConnectionStrings:Redis)
+  redis:
+    image: redis:alpine
+    container_name: webshop-redis
+    ports:
+      - "6379:6379"
+
+  # RabbitMQ — message bus cho MassTransit (ConnectionStrings:RabbitMq)
+  # UI quản trị: http://localhost:15672 (guest/guest)
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: webshop-rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+
+  # Elasticsearch — search + nơi Serilog đẩy log (ConnectionStrings:Elasticsearch)
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.10.2
+    container_name: webshop-elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+    ports:
+      - "9200:9200"
+    volumes:
+      - es_data:/usr/share/elasticsearch/data
+
+  # Kibana — xem log Serilog đẩy vào Elasticsearch: http://localhost:5601
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.10.2
+    container_name: webshop-kibana
+    ports:
+      - "5601:5601"
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+    depends_on:
+      - elasticsearch
+
+  # Mailpit — SMTP giả cho dev: mail gửi ra hứng hết ở http://localhost:8025
+  # (khớp Email:Host=localhost, Port=1025 trong appsettings.Development.json)
+  mailpit:
+    image: axllent/mailpit
+    container_name: webshop-mailpit
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+volumes:
+  mssql_data:
+  es_data:
